@@ -1,83 +1,389 @@
 package com.chery.dvr;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.graphics.Color;
-import android.view.Gravity;
-import android.widget.*;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.content.Intent;
+import android.provider.Settings;
+import android.os.Build;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowInsets;
+import android.widget.*;
 
 public class MainActivity extends Activity {
 
     int bg = Color.rgb(12, 18, 29);
     int card = Color.rgb(25, 35, 50);
     int blue = Color.rgb(0, 180, 255);
+    int white = Color.WHITE;
+    int gray = 0xFF91A4BB;
 
-    LinearLayout root;
+    LinearLayout pageRoot;
+    TextView connectionStatus;
 
-    TextView text(String value, int size, int color) {
+    String currentPage = "首页";
+    String connectionText = "尚未连接设备";
+
+    int dp(float value) {
+        return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    TextView makeText(String value, int size, int color) {
         TextView t = new TextView(this);
         t.setText(value);
         t.setTextSize(size);
         t.setTextColor(color);
-        t.setGravity(Gravity.CENTER);
+        t.setGravity(Gravity.CENTER_VERTICAL);
         return t;
     }
 
-    void addButton(String name) {
+    GradientDrawable rounded(int color) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(14));
+        return d;
+    }
+
+    void addText(String value, int size, int color, int top) {
+        TextView t = makeText(value, size, color);
+        LinearLayout.LayoutParams p =
+            new LinearLayout.LayoutParams(-1, -2);
+        p.topMargin = dp(top);
+        pageRoot.addView(t, p);
+    }
+
+    void addButton(String name, Runnable action) {
         Button b = new Button(this);
         b.setText(name);
-        b.setTextColor(Color.WHITE);
-        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(card));
+        b.setTextColor(white);
+        b.setTextSize(15);
+        b.setAllCaps(false);
+        b.setBackgroundTintList(
+            android.content.res.ColorStateList.valueOf(card)
+        );
+
         LinearLayout.LayoutParams p =
-            new LinearLayout.LayoutParams(-1, 58);
-        p.setMargins(0, 8, 0, 8);
-        root.addView(b, p);
+            new LinearLayout.LayoutParams(-1, dp(54));
+        p.setMargins(0, dp(7), 0, dp(7));
+        pageRoot.addView(b, p);
+
+        b.setOnClickListener(v -> action.run());
+    }
+
+    void addCard(String title, String detail) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(15), dp(16), dp(15));
+        box.setBackground(rounded(card));
+
+        TextView t = makeText(title, 17, white);
+        t.setTypeface(null, Typeface.BOLD);
+        box.addView(t);
+
+        TextView d = makeText(detail, 13, gray);
+        LinearLayout.LayoutParams p =
+            new LinearLayout.LayoutParams(-1, -2);
+        p.topMargin = dp(8);
+        box.addView(d, p);
+
+        LinearLayout.LayoutParams bp =
+            new LinearLayout.LayoutParams(-1, -2);
+        bp.setMargins(0, dp(7), 0, dp(7));
+        pageRoot.addView(box, bp);
+    }
+
+    void showPage(String page) {
+        currentPage = page;
+        pageRoot.removeAllViews();
+
+        TextView title = makeText(page, 25, white);
+        title.setTypeface(null, Typeface.BOLD);
+        pageRoot.addView(title);
+
+        switch (page) {
+            case "首页":
+                showHome();
+                break;
+            case "实时画面":
+                showLive();
+                break;
+            case "历史录像":
+                showRecordings();
+                break;
+            case "下载管理":
+                showDownloads();
+                break;
+            case "软件设置":
+                showSettings();
+                break;
+        }
+    }
+
+    void showHome() {
+        addText("CHERY 行车记录仪 PRO", 17, blue, 8);
+        addText("智能行车记录 · 视频管理", 14, gray, 5);
+
+        addText("设备连接", 19, white, 28);
+
+        LinearLayout statusBox = new LinearLayout(this);
+        statusBox.setPadding(dp(14), dp(14), dp(14), dp(14));
+        statusBox.setBackground(rounded(card));
+
+        connectionStatus = makeText(connectionText, 15, 0xFFFFC857);
+        statusBox.addView(connectionStatus);
+
+        LinearLayout.LayoutParams sp =
+            new LinearLayout.LayoutParams(-1, dp(52));
+        sp.topMargin = dp(8);
+        pageRoot.addView(statusBox, sp);
+
+        addButton("连接行车记录仪", () -> openWifiSettings());
+
+        addButton("断开设备连接", () -> {
+            connectionText = "应用连接已断开";
+            connectionStatus.setText(connectionText);
+            connectionStatus.setTextColor(gray);
+            Toast.makeText(this,
+                "已断开应用连接，手机 Wi-Fi 不会关闭",
+                Toast.LENGTH_SHORT).show();
+        });
+
+        addText("功能中心", 19, white, 24);
+
+        addCard("实时画面", "查看行车记录仪实时视频");
+        addButton("进入实时画面", () -> showPage("实时画面"));
+
+        addCard("历史录像", "浏览、播放和管理记录仪录像");
+        addButton("进入历史录像", () -> showPage("历史录像"));
+
+        addCard("下载管理", "查看录像下载任务");
+        addButton("进入下载管理", () -> showPage("下载管理"));
+
+        addCard("软件设置", "设备信息和软件设置");
+        addButton("进入软件设置", () -> showPage("软件设置"));
+
+        addText("提示：请先连接车机 Wi-Fi：Cloud_E68EE7",
+            13, gray, 20);
+    }
+
+    void openWifiSettings() {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startActivity(
+                    new Intent(Settings.Panel.ACTION_WIFI)
+                );
+            } else {
+                startActivity(
+                    new Intent(Settings.ACTION_WIFI_SETTINGS)
+                );
+            }
+
+            Toast.makeText(this,
+                "请连接车机 Wi-Fi：Cloud_E68EE7",
+                Toast.LENGTH_LONG).show();
+
+        } catch (Exception e) {
+            startActivity(
+                new Intent(Settings.ACTION_WIFI_SETTINGS)
+            );
+        }
+    }
+
+    void showLive() {
+        addText("行车记录仪实时视频", 14, gray, 10);
+
+        TextView preview = makeText(
+            "实时画面\n\n等待记录仪连接",
+            19, white
+        );
+        preview.setGravity(Gravity.CENTER);
+        preview.setBackground(rounded(Color.rgb(3, 8, 15)));
+
+        LinearLayout.LayoutParams p =
+            new LinearLayout.LayoutParams(-1, dp(230));
+        p.topMargin = dp(18);
+        pageRoot.addView(preview, p);
+
+        addButton("刷新实时画面", () -> {
+            Toast.makeText(this,
+                "等待接入记录仪视频协议",
+                Toast.LENGTH_SHORT).show();
+        });
+
+        addButton("全屏播放", () -> {
+            Toast.makeText(this,
+                "视频接入后开放全屏播放",
+                Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    void showRecordings() {
+        addText("记录仪存储录像", 14, gray, 10);
+
+        addCard("录像列表",
+            "连接记录仪后，在这里显示设备内的录像文件");
+
+        addButton("刷新录像列表", () -> {
+            Toast.makeText(this,
+                "等待确认记录仪通信协议",
+                Toast.LENGTH_SHORT).show();
+        });
+
+        addButton("播放选中录像", () -> {
+            Toast.makeText(this,
+                "接入录像读取协议后开放播放",
+                Toast.LENGTH_SHORT).show();
+        });
+
+        addButton("删除记录仪录像", () -> {
+            new AlertDialog.Builder(this)
+                .setTitle("删除记录仪录像")
+                .setMessage(
+                    "此功能只删除行车记录仪内的录像，不删除手机文件。\n\n" +
+                    "目前尚未确认设备删除协议，暂不能执行删除。"
+                )
+                .setNegativeButton("取消", null)
+                .setPositiveButton("知道了", (dialog, which) -> {
+                    Toast.makeText(this,
+                        "等待设备协议接入",
+                        Toast.LENGTH_SHORT).show();
+                })
+                .show();
+        });
+
+        addText("注意：删除操作以后需要二次确认。",
+            13, gray, 15);
+    }
+
+    void showDownloads() {
+        addText("录像下载任务", 14, gray, 10);
+
+        addCard("下载列表",
+            "下载中的录像和已完成的任务将在这里显示");
+
+        addButton("刷新下载任务", () -> {
+            Toast.makeText(this,
+                "下载管理页面已刷新",
+                Toast.LENGTH_SHORT).show();
+        });
+
+        addText("支持规划：单个下载、批量下载、进度显示、暂停和继续。",
+            13, gray, 15);
+
+        addText("本页面不会提供删除手机文件的功能。",
+            13, gray, 10);
+    }
+
+    void showSettings() {
+        addText("软件与设备设置", 14, gray, 10);
+
+        addCard("设备名称", "奇瑞行车记录仪");
+        addCard("Wi-Fi 名称", "Cloud_E68EE7");
+        addCard("通信状态", "尚未建立记录仪通信");
+        addCard("软件版本", "CheryDVR PRO 1.0");
+
+        addButton("打开手机 Wi-Fi 设置",
+            () -> openWifiSettings());
+
+        addButton("关于软件", () -> {
+            new AlertDialog.Builder(this)
+                .setTitle("奇瑞行车记录仪 PRO")
+                .setMessage(
+                    "版本：1.0\n\n" +
+                    "独立行车记录仪管理应用。\n" +
+                    "真实设备功能正在开发中。"
+                )
+                .setPositiveButton("确定", null)
+                .show();
+        });
+    }
+
+    void addNavigation(LinearLayout parent) {
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setBackgroundColor(Color.rgb(18, 27, 41));
+
+        String[] names = {
+            "首页", "实时画面", "历史录像",
+            "下载管理", "软件设置"
+        };
+
+        for (String name : names) {
+            TextView item = makeText(name, 11,
+                name.equals(currentPage) ? blue : gray);
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(dp(2), dp(12), dp(2), dp(12));
+
+            nav.addView(item,
+                new LinearLayout.LayoutParams(0, dp(58), 1));
+
+            item.setOnClickListener(v -> showPage(name));
+        }
+
+        parent.addView(nav);
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        ScrollView scroll = new ScrollView(this);
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(22, 30, 22, 22);
-        root.setBackgroundColor(bg);
-
-        scroll.addView(root);
-        setContentView(scroll);
-
-        TextView title = text("CHERY  行车记录仪 PRO", 23, Color.WHITE);
-        title.setTypeface(null, Typeface.BOLD);
-        root.addView(title);
-
-        root.addView(text("智能行车记录 · 视频管理", 14, 0xFF91A4BB));
-
-        TextView status = text("●  等待连接行车记录仪", 16, 0xFFFFC857);
-        status.setPadding(0, 30, 0, 20);
-        root.addView(status);
-
-        TextView preview = text("摄像头实时画面\n\n等待设备连接", 18, Color.WHITE);
-        preview.setBackgroundColor(Color.rgb(3, 8, 15));
-        root.addView(preview, new LinearLayout.LayoutParams(-1, 230));
-
-        TextView section = text("视频管理", 20, Color.WHITE);
-        section.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
-        section.setPadding(0, 28, 0, 10);
-        root.addView(section);
-
-        addButton("连接行车记录仪");
-        addButton("实时视频预览");
-        addButton("行车录像列表");
-        addButton("本地视频播放");
-        addButton("录像下载管理");
-
-        TextView footer = text(
-            "设备尚未连接 · 请先连接车辆 WiFi",
-            13, 0xFF91A4BB
+        getWindow().setStatusBarColor(bg);
+        getWindow().setNavigationBarColor(
+            Color.rgb(18, 27, 41)
         );
-        footer.setPadding(0, 30, 0, 0);
-        root.addView(footer);
+
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(bg);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+
+        pageRoot = new LinearLayout(this);
+        pageRoot.setOrientation(LinearLayout.VERTICAL);
+        pageRoot.setPadding(dp(22), dp(16), dp(22), dp(24));
+        pageRoot.setBackgroundColor(bg);
+
+        scroll.addView(pageRoot);
+
+        shell.addView(scroll,
+            new LinearLayout.LayoutParams(
+                -1, 0, 1
+            )
+        );
+
+        addNavigation(shell);
+        setContentView(shell);
+
+        shell.setOnApplyWindowInsetsListener((view, insets) -> {
+            int top = 0;
+            int bottom = 0;
+
+            if (Build.VERSION.SDK_INT >= 30) {
+                top = insets.getInsets(
+                    WindowInsets.Type.statusBars()
+                ).top;
+                bottom = insets.getInsets(
+                    WindowInsets.Type.navigationBars()
+                ).bottom;
+            } else {
+                top = insets.getSystemWindowInsetTop();
+                bottom = insets.getSystemWindowInsetBottom();
+            }
+
+            pageRoot.setPadding(
+                dp(22), top + dp(16),
+                dp(22), dp(24)
+            );
+
+            return insets;
+        });
+
+        shell.requestApplyInsets();
+        showPage("首页");
     }
 }
