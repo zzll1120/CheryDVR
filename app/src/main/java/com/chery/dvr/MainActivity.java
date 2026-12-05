@@ -9,6 +9,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.content.Intent;
 import android.provider.Settings;
 import android.os.Build;
+import android.content.Context;
+import android.net.*;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
@@ -24,6 +26,7 @@ public class MainActivity extends Activity {
 
     LinearLayout pageRoot;
     TextView connectionStatus;
+    TextView networkInfoView;
 
     String currentPage = "首页";
     String connectionText = "尚未连接设备";
@@ -143,6 +146,9 @@ public class MainActivity extends Activity {
 
         addButton("连接行车记录仪", () -> openWifiSettings());
 
+        addNetworkPanel();
+        addButton("检测当前 Wi-Fi 网络", () -> detectWifiNetwork());
+
         addButton("断开设备连接", () -> {
             connectionText = "应用连接已断开";
             connectionStatus.setText(connectionText);
@@ -168,6 +174,94 @@ public class MainActivity extends Activity {
 
         addText("提示：请先连接车机 Wi-Fi：Cloud_E68EE7",
             13, gray, 20);
+    }
+
+
+    void addNetworkPanel() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(14), dp(14), dp(14), dp(14));
+        box.setBackground(rounded(card));
+
+        TextView heading = makeText("当前网络信息", 16, white);
+        heading.setTypeface(null, Typeface.BOLD);
+        box.addView(heading);
+
+        networkInfoView = makeText(
+            "点击下方按钮检测 Wi-Fi 连接状态",
+            13, gray
+        );
+        networkInfoView.setGravity(Gravity.TOP);
+        LinearLayout.LayoutParams p =
+            new LinearLayout.LayoutParams(-1, -2);
+        p.topMargin = dp(8);
+        box.addView(networkInfoView, p);
+
+        LinearLayout.LayoutParams bp =
+            new LinearLayout.LayoutParams(-1, -2);
+        bp.setMargins(0, dp(10), 0, dp(8));
+        pageRoot.addView(box, bp);
+    }
+
+    void detectWifiNetwork() {
+        try {
+            ConnectivityManager cm =
+                (ConnectivityManager) getSystemService(
+                    Context.CONNECTIVITY_SERVICE
+                );
+
+            Network[] networks = cm.getAllNetworks();
+
+            for (Network network : networks) {
+                NetworkCapabilities caps =
+                    cm.getNetworkCapabilities(network);
+
+                if (caps == null ||
+                    !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                    continue;
+                }
+
+                LinkProperties lp = cm.getLinkProperties(network);
+                if (lp == null) continue;
+
+                String gateway = "未获取到网关";
+                for (RouteInfo route : lp.getRoutes()) {
+                    if (route.getDestination() != null &&
+                        route.getDestination().getPrefixLength() == 0 &&
+                        route.getGateway() != null) {
+                        gateway = route.getGateway().getHostAddress();
+                        break;
+                    }
+                }
+
+                StringBuilder info = new StringBuilder();
+                info.append("Wi-Fi：已连接\n");
+                info.append("网关地址：").append(gateway).append("\n");
+                info.append("本机地址：\n");
+
+                for (LinkAddress address : lp.getLinkAddresses()) {
+                    info.append(address.getAddress().getHostAddress())
+                        .append("\n");
+                }
+
+                info.append("\n提示：网关地址只是网络入口，");
+                info.append("不一定就是记录仪的视频服务器。");
+
+                networkInfoView.setText(info.toString());
+                networkInfoView.setTextColor(white);
+
+                Toast.makeText(this, "Wi-Fi 网络检测完成",
+                    Toast.LENGTH_SHORT).show();
+                return;
+            }
+
+            networkInfoView.setText("当前没有检测到已连接的 Wi-Fi 网络。");
+            Toast.makeText(this, "请先连接 Cloud_E68EE7",
+                Toast.LENGTH_SHORT).show();
+
+        } catch (Exception e) {
+            networkInfoView.setText("检测失败：" + e.getMessage());
+        }
     }
 
     void openWifiSettings() {
