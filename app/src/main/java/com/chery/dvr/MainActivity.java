@@ -395,7 +395,7 @@ public class MainActivity extends Activity {
                 String error = e.getMessage();
                 if (error == null) error = e.toString();
                 final String message =
-                    result + "\n读取失败：" + error;
+                    "连接失败：" + error;
 
                 runOnUiThread(() -> {
                     connectionText = message;
@@ -440,7 +440,7 @@ public class MainActivity extends Activity {
                 String error = e.getMessage();
                 if (error == null) error = e.toString();
                 final String message =
-                    result + "\n读取失败：" + error;
+                    "连接失败：" + error;
 
                 runOnUiThread(() -> {
                     target.setText(message);
