@@ -394,7 +394,8 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 String error = e.getMessage();
                 if (error == null) error = e.toString();
-                final String message = "通信失败：" + error;
+                final String message =
+                    result + "\n读取失败：" + error;
 
                 runOnUiThread(() -> {
                     connectionText = message;
@@ -439,8 +440,7 @@ public class MainActivity extends Activity {
                 String error = e.getMessage();
                 if (error == null) error = e.toString();
                 final String message =
-                    result + "
-读取失败：" + error;
+                    result + "\n读取失败：" + error;
 
                 runOnUiThread(() -> {
                     target.setText(message);
@@ -455,13 +455,10 @@ public class MainActivity extends Activity {
             JSONObject response,
             String title) {
 
-        output.append("
-【").append(title).append("】
-");
+        output.append("\n【").append(title).append("】\n");
         output.append("HTTP：")
             .append(response.optInt("_httpStatus", -1))
-            .append("
-");
+            .append("\n");
 
         JSONObject data = response.optJSONObject("data");
         JSONArray files = data == null
@@ -470,14 +467,12 @@ public class MainActivity extends Activity {
         if (files == null) {
             output.append("未找到 filelist，设备响应：")
                 .append(response.toString())
-                .append("
-");
+                .append("\n");
             return;
         }
 
         output.append("文件数量：")
-            .append(files.length()).append("
-");
+            .append(files.length()).append("\n");
 
         for (int i = 0; i < files.length(); i++) {
             JSONObject file = files.optJSONObject(i);
@@ -485,15 +480,11 @@ public class MainActivity extends Activity {
 
             output.append(i + 1).append(". ")
                 .append(file.optString("filename", "未知文件"))
-                .append("
-时间：")
+                .append("\n时间：")
                 .append(file.optString("createTime", "未知"))
-                .append("
-大小：")
+                .append("\n大小：")
                 .append(file.optString("filesize", "未知"))
-                .append(" 字节
-
-");
+                .append(" 字节\n\n");
         }
     }
 
