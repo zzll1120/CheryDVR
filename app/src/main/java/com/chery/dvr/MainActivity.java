@@ -15,6 +15,10 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.*;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
 
@@ -30,6 +34,9 @@ public class MainActivity extends Activity {
 
     String currentPage = "首页";
     String connectionText = "尚未连接设备";
+    private final ExecutorService io =
+        Executors.newSingleThreadExecutor();
+    TextView recordingsView;
 
     int dp(float value) {
         return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
@@ -145,6 +152,7 @@ public class MainActivity extends Activity {
         pageRoot.addView(statusBox, sp);
 
         addButton("连接行车记录仪", () -> openWifiSettings());
+        addButton("检测记录仪通信", () -> connectDashcam());
 
         addNetworkPanel();
         addButton("检测当前 Wi-Fi 网络", () -> detectWifiNetwork());
@@ -319,17 +327,28 @@ public class MainActivity extends Activity {
         addText("记录仪存储录像", 14, gray, 10);
 
         addCard("录像列表",
-            "连接记录仪后，在这里显示设备内的录像文件");
+            "分别读取设备内的普通录像和事件录像");
 
-        addButton("刷新录像列表", () -> {
-            Toast.makeText(this,
-                "等待确认记录仪通信协议",
-                Toast.LENGTH_SHORT).show();
-        });
+        recordingsView = makeText(
+            "尚未读取录像。请先连接 Cloud_E68EE7，再刷新列表。",
+            13, gray
+        );
+        recordingsView.setGravity(Gravity.TOP);
+        recordingsView.setPadding(
+            dp(14), dp(14), dp(14), dp(14)
+        );
+        recordingsView.setBackground(rounded(card));
+
+        LinearLayout.LayoutParams rp =
+            new LinearLayout.LayoutParams(-1, -2);
+        rp.setMargins(0, dp(8), 0, dp(8));
+        pageRoot.addView(recordingsView, rp);
+
+        addButton("刷新录像列表", () -> loadRecordings());
 
         addButton("播放选中录像", () -> {
             Toast.makeText(this,
-                "接入录像读取协议后开放播放",
+                "播放功能将在确认视频读取方式后接入",
                 Toast.LENGTH_SHORT).show();
         });
 
@@ -337,20 +356,145 @@ public class MainActivity extends Activity {
             new AlertDialog.Builder(this)
                 .setTitle("删除记录仪录像")
                 .setMessage(
-                    "此功能只删除行车记录仪内的录像，不删除手机文件。\n\n" +
-                    "目前尚未确认设备删除协议，暂不能执行删除。"
+                    "目前尚未接入删除协议，暂不能执行删除。"
                 )
                 .setNegativeButton("取消", null)
-                .setPositiveButton("知道了", (dialog, which) -> {
-                    Toast.makeText(this,
-                        "等待设备协议接入",
-                        Toast.LENGTH_SHORT).show();
-                })
+                .setPositiveButton("知道了", null)
                 .show();
         });
 
-        addText("注意：删除操作以后需要二次确认。",
+        addText("注意：当前版本只读取录像列表，不会删除设备文件。",
             13, gray, 15);
+    }
+
+    void connectDashcam() {
+        connectionText = "正在请求记录仪...";
+        if (connectionStatus != null) {
+            connectionStatus.setText(connectionText);
+            connectionStatus.setTextColor(blue);
+        }
+
+        io.execute(() -> {
+            try {
+                JSONObject response = DashcamApi.connect(this);
+                int status = response.optInt("_httpStatus", -1);
+                String message =
+                    "已收到设备 JSON 响应（HTTP " + status + "）";
+
+                runOnUiThread(() -> {
+                    connectionText = message;
+                    if (connectionStatus != null) {
+                        connectionStatus.setText(message);
+                        connectionStatus.setTextColor(0xFF55D68B);
+                    }
+                    Toast.makeText(this, message,
+                        Toast.LENGTH_LONG).show();
+                });
+
+            } catch (Exception e) {
+                String error = e.getMessage();
+                if (error == null) error = e.toString();
+                final String message = "通信失败：" + error;
+
+                runOnUiThread(() -> {
+                    connectionText = message;
+                    if (connectionStatus != null) {
+                        connectionStatus.setText(message);
+                        connectionStatus.setTextColor(0xFFFF7777);
+                    }
+                    Toast.makeText(this, message,
+                        Toast.LENGTH_LONG).show();
+                });
+            }
+        });
+    }
+
+    void loadRecordings() {
+        if (recordingsView == null) return;
+
+        TextView target = recordingsView;
+        target.setText("正在读取普通录像和事件录像，请稍候...");
+        target.setTextColor(blue);
+
+        io.execute(() -> {
+            StringBuilder result = new StringBuilder();
+
+            try {
+                JSONObject normal =
+                    DashcamApi.getRecordings(this, "0");
+                appendFileList(result, normal, "普通录像");
+
+                JSONObject events =
+                    DashcamApi.getRecordings(this, "1");
+                appendFileList(result, events, "事件录像");
+
+                String output = result.toString();
+
+                runOnUiThread(() -> {
+                    target.setText(output);
+                    target.setTextColor(0xFFFFFFFF);
+                });
+
+            } catch (Exception e) {
+                String error = e.getMessage();
+                if (error == null) error = e.toString();
+                final String message =
+                    result + "
+读取失败：" + error;
+
+                runOnUiThread(() -> {
+                    target.setText(message);
+                    target.setTextColor(0xFFFF7777);
+                });
+            }
+        });
+    }
+
+    void appendFileList(
+            StringBuilder output,
+            JSONObject response,
+            String title) {
+
+        output.append("
+【").append(title).append("】
+");
+        output.append("HTTP：")
+            .append(response.optInt("_httpStatus", -1))
+            .append("
+");
+
+        JSONObject data = response.optJSONObject("data");
+        JSONArray files = data == null
+            ? null : data.optJSONArray("filelist");
+
+        if (files == null) {
+            output.append("未找到 filelist，设备响应：")
+                .append(response.toString())
+                .append("
+");
+            return;
+        }
+
+        output.append("文件数量：")
+            .append(files.length()).append("
+");
+
+        for (int i = 0; i < files.length(); i++) {
+            JSONObject file = files.optJSONObject(i);
+            if (file == null) continue;
+
+            output.append(i + 1).append(". ")
+                .append(file.optString("filename", "未知文件"))
+                .append("
+时间：")
+                .append(file.optString("createTime", "未知"))
+                .append("
+大小：")
+                .append(file.optString("filesize", "未知"))
+                .append(" 字节
+
+");
+        }
     }
 
     void showDownloads() {
